@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.11"
 
 [[package]]
@@ -671,7 +671,7 @@ wheels = [
 
 [[package]]
 name = "pamda"
-version = "2.11.0b1"
+version = "2.11.0"
 source = { editable = "." }
 dependencies = [
     { name = "type-enforced" },
