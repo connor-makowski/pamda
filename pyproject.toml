@@ -73,7 +73,7 @@ python_files = ["*.py"]
 
 [tool.cibuildwheel]
 build = "cp311-* cp312-* cp313-* cp314-* cp315-*"
-skip = "*-win32 *_i686 pp*"
+skip = "*-win32 *_i686"
 test-command = "pytest {project}/test"
 test-requires = ["pytest>=9.0.3"]
 

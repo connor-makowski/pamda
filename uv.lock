@@ -671,7 +671,7 @@ wheels = [
 
 [[package]]
 name = "pamda"
-version = "2.10.0"
+version = "2.11.0b1"
 source = { editable = "." }
 dependencies = [
     { name = "type-enforced" },
