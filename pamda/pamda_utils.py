@@ -1,9 +1,17 @@
 import csv, json
 from pamda import pamda_wrappers
+from pamda._cpp import has_cpp as _has_cpp
 from pamda.pamda_fast import __getForceDict__
 import type_enforced
 
+_JSON_CONST_MAP = {
+    "-Infinity": float("-Infinity"),
+    "Infinity": float("Infinity"),
+    "NaN": None,
+}
 
+
+@pamda_wrappers.bind_cpp_utils
 @type_enforced.Enforcer
 @pamda_wrappers.staticmethod_wrap
 class pamda_utils:
@@ -179,13 +187,8 @@ class pamda_utils:
             - Type: str
             - What: The filepath of the json to read
         """
-        const_map = {
-            "-Infinity": float("-Infinity"),
-            "Infinity": float("Infinity"),
-            "NaN": None,
-        }
         with open(filename) as f:
-            return json.load(f, parse_constant=lambda x: const_map[x])
+            return json.load(f, parse_constant=_JSON_CONST_MAP.__getitem__)
 
     def write_json(filename: str, data, pretty: bool = False):
         """
@@ -274,3 +277,22 @@ class pamda_utils:
         """
         # TODO: Remove this function in future major release as it is now located in pamda_fast
         return __getForceDict__(object, key)
+
+    def has_cpp() -> bool:
+        """
+        Function:
+
+        - Returns True if pamda's compiled C++ acceleration extension is active, False otherwise
+
+        Returns:
+
+        - Type: bool
+        - What: Whether the compiled C++ extension is loaded and enabled
+
+        Example:
+
+        ```
+        pamda.has_cpp() #=> True
+        ```
+        """
+        return _has_cpp()

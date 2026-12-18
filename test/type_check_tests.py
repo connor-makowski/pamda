@@ -26,3 +26,16 @@ def test_curryTyped_invalid_arg_type():
 
     with pytest.raises(Exception):
         my_fn(1)(2)
+
+
+def test_direct_cpp_type_enforcement():
+    with pytest.raises(TypeError, match="TypeEnforced Exception"):
+        pamda.path(123, {"a": 1})
+    with pytest.raises(TypeError, match="TypeEnforced Exception"):
+        pamda.path(["a"], "not_a_dict")
+    with pytest.raises(TypeError, match="TypeEnforced Exception"):
+        pamda.assocPath(["a"], 1, "not_a_dict")
+    with pytest.raises(TypeError, match="TypeEnforced Exception"):
+        pamda.project([1], [{"a": 1}])
+    with pytest.raises(TypeError, match="TypeEnforced Exception"):
+        pamda.pivot([1])
