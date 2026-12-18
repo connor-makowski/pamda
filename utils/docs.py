@@ -6,7 +6,7 @@ from pathlib import Path
 root = Path(__file__).parent.parent
 pamda_init = root / "pamda" / "__init__.py"
 
-VERSION = "2.10.0"
+VERSION = "2.11.0"
 OLD_DOC_VERSIONS = ["1.0.0", "0.0.14"]
 
 env = {

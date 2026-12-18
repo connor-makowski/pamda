@@ -33,7 +33,7 @@ include = [
 
 [project]
 name = "pamda"
-version = "2.11.0b1"
+version = "2.11.0"
 description = "Functional programming for python"
 authors = [
     {name="Connor Makowski", email="conmak@mit.edu"}
