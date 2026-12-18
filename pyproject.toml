@@ -46,7 +46,7 @@ classifiers = [
     'License :: OSI Approved :: MIT License',
     "Operating System :: OS Independent",
 ]
-dependencies = ["type_enforced>=2.13.2,<3.0.0"]
+dependencies = ["type_enforced>=2.14.0,<3.0.0"]
 
 [project.optional-dependencies]
 dev = [
