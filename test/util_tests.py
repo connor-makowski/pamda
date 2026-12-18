@@ -117,11 +117,10 @@ def test_write_and_read_json_roundtrip(tmp_path):
 
 def test_read_csv_quoted_and_nulls(tmp_path):
     p = tmp_path / "quoted.csv"
-    p.write_text(
-        "name,note,val,flag,empty\n"
-        '"Smith, ""Jr""",hello,42,TRUE,\n'
-        'Jane,"multi\nline",3.5,false,null\n',
-        encoding="utf-8",
+    p.write_bytes(
+        b"name,note,val,flag,empty\r\n"
+        b'"Smith, ""Jr""",hello,42,TRUE,\r\n'
+        b'Jane,"multi\r\nline",3.5,false,null\r\n'
     )
     rows = pamda.read_csv(str(p))
     assert rows == [

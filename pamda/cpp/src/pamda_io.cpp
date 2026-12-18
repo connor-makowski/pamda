@@ -18,6 +18,62 @@ static inline T __builtin_expect(T val, long) noexcept {
 
 namespace pamda_cpp {
 
+// ----------------------------------------------------------------------------
+// Portable locale-independent float parse/format helpers
+// (Apple libc++ restricts floating-point std::from_chars/to_chars on macOS < 26/13.3)
+// ----------------------------------------------------------------------------
+static inline bool parse_double_exact(const char* first, const char* last, double& out) {
+#if !defined(__APPLE__)
+    auto res = std::from_chars(first, last, out);
+    return res.ec == std::errc() && res.ptr == last;
+#else
+    char stack_buf[64];
+    size_t len = (size_t)(last - first);
+    std::string heap_buf;
+    const char* cstr;
+    if (len < sizeof(stack_buf)) {
+        std::memcpy(stack_buf, first, len);
+        stack_buf[len] = '\0';
+        cstr = stack_buf;
+    } else {
+        heap_buf.assign(first, len);
+        cstr = heap_buf.c_str();
+    }
+    char* endptr = nullptr;
+    double val = PyOS_string_to_double(cstr, &endptr, nullptr);
+    if (val == -1.0 && PyErr_Occurred()) {
+        PyErr_Clear();
+        return false;
+    }
+    if (endptr != cstr + len) return false;
+    out = val;
+    return true;
+#endif
+}
+
+static inline void append_double_repr(std::string& out, double d) {
+#if !defined(__APPLE__)
+    char buf[32];
+    auto res = std::to_chars(buf, buf + sizeof(buf), d);
+    size_t len = (size_t)(res.ptr - buf);
+    out.append(buf, len);
+    bool has_dot_or_exp = false;
+    for (size_t i = 0; i < len; ++i) {
+        if (buf[i] == '.' || buf[i] == 'e' || buf[i] == 'E') {
+            has_dot_or_exp = true;
+            break;
+        }
+    }
+    if (!has_dot_or_exp) out.append(".0", 2);
+#else
+    char* s = PyOS_double_to_string(d, 'r', 0, Py_DTSF_ADD_DOT_0, nullptr);
+    if (s) {
+        out.append(s);
+        PyMem_Free(s);
+    }
+#endif
+}
+
 static inline PyObject* io_new_presized_dict(Py_ssize_t minused) {
 #if !defined(Py_LIMITED_API)
     return _PyDict_NewPresized(minused);
@@ -319,8 +375,7 @@ struct Parser {
         }
 
         double d = 0.0;
-        auto res = std::from_chars(start, p, d);
-        if (__builtin_expect(res.ec == std::errc() && res.ptr == p, 1)) {
+        if (__builtin_expect(parse_double_exact(start, p, d), 1)) {
             return PyFloat_FromDouble(d);
         }
         PyErr_SetString(PyExc_ValueError, "Invalid JSON float");
@@ -601,19 +656,7 @@ struct Serializer {
                 else out.append("Infinity", 8);
                 return true;
             }
-            char buf[32];
-            auto res = std::to_chars(buf, buf + sizeof(buf), d);
-            size_t len = (size_t)(res.ptr - buf);
-            out.append(buf, len);
-            // Ensure float representation contains '.' or 'e'/'E' like Python json.dump
-            bool has_dot_or_exp = false;
-            for (size_t i = 0; i < len; ++i) {
-                if (buf[i] == '.' || buf[i] == 'e' || buf[i] == 'E') {
-                    has_dot_or_exp = true;
-                    break;
-                }
-            }
-            if (!has_dot_or_exp) out.append(".0", 2);
+            append_double_repr(out, d);
             return true;
         }
         if (PyDict_Check(obj)) {
@@ -725,12 +768,10 @@ static inline PyObject* cast_cell(const char* s, size_t len) {
                 long long sv = neg ? -(long long)ival : (long long)ival;
                 return PyLong_FromLongLong(sv);
             }
-            // Float check via std::from_chars
+            // Float check
             double d = 0.0;
-            // std::from_chars does not accept leading '+'
             const char* fa = (*a == '+') ? (a + 1) : a;
-            auto res = std::from_chars(fa, b, d);
-            if (res.ec == std::errc() && res.ptr == b && std::isfinite(d)) {
+            if (parse_double_exact(fa, b, d) && std::isfinite(d)) {
                 double tr = std::trunc(d);
                 if (tr == d && d >= -9007199254740992.0 && d <= 9007199254740992.0) {
                     return PyLong_FromLongLong((long long)d);
@@ -808,6 +849,9 @@ static bool parse_csv_buffer(
                             ++p;
                             break;
                         }
+                    } else if (*p == '\r' && p + 1 < end && p[1] == '\n') {
+                        field.push_back('\n');
+                        p += 2;
                     } else {
                         field.push_back(*p++);
                     }
@@ -1138,18 +1182,7 @@ static bool csv_append_pyobj(std::string& out, PyObject* obj) {
     if (PyFloat_Check(obj)) {
         double d = PyFloat_AS_DOUBLE(obj);
         if (std::isfinite(d)) {
-            char buf[32];
-            auto res = std::to_chars(buf, buf + sizeof(buf), d);
-            size_t len = (size_t)(res.ptr - buf);
-            out.append(buf, len);
-            bool has_dot_or_exp = false;
-            for (size_t i = 0; i < len; ++i) {
-                if (buf[i] == '.' || buf[i] == 'e' || buf[i] == 'E') {
-                    has_dot_or_exp = true;
-                    break;
-                }
-            }
-            if (!has_dot_or_exp) out.append(".0", 2);
+            append_double_repr(out, d);
             return true;
         }
     }
