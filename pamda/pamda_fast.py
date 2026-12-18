@@ -1,8 +1,8 @@
-from functools import reduce
 from operator import itemgetter
+from pamda._cpp import HAS_CPP, cpp
 
 
-def __getForceDict__(object: dict | list, key: str | int | tuple):
+def _py_getForceDict(object: dict | list, key: str | int | tuple):
     """
     An internal version of pamda_utils.getForceDict designed for calling speed
     """
@@ -10,24 +10,81 @@ def __getForceDict__(object: dict | list, key: str | int | tuple):
         value = object[key]
         if not isinstance(value, (dict, list)):
             value = {}
-            object.__setitem__(key, value)
+            object[key] = value
     except (KeyError, IndexError):
         value = {}
-        object.__setitem__(key, value)
-    except Exception as e:
-        raise e
+        object[key] = value
     return value
 
 
-def __assocPath__(path: list | str | int | tuple, value, data: dict):
+def _py_assocPath(path: list | str | int | tuple, value, data: dict):
     """
     An internal version of pamda_utils.assocPath designed for calling speed
     """
-    reduce(__getForceDict__, path[:-1], data).__setitem__(path[-1], value)
+    if not isinstance(path, (list, tuple)):
+        data[path] = value
+        return data
+    cur = data
+    last_idx = len(path) - 1
+    for i in range(last_idx):
+        key = path[i]
+        try:
+            nxt = cur[key]
+            if not isinstance(nxt, (dict, list)):
+                nxt = {}
+                cur[key] = nxt
+        except (KeyError, IndexError):
+            nxt = {}
+            cur[key] = nxt
+        cur = nxt
+    cur[path[last_idx]] = value
     return data
 
 
-def __groupByHashable__(fn, data: list):
+def _py_pathOr(default, path: list, data: dict):
+    """
+    An internal version of pamda.pathOr designed for calling speed
+
+    Function:
+
+    - Returns the value of a path within a nested dictionary or a default value if that path does not exist
+
+    Requires:
+
+    - `default`:
+        - Type: any
+        - What: The object to return if the path does not exist
+    - `path`:
+        - Type: list of strs | str
+        - What: The path to pull given the data
+    - `data`:
+        - Type: dict
+        - What: A dictionary to get the path from
+
+    Example:
+
+    ```
+    data={'a':{'b':1}}
+    pamda.pathOr(default=2, path=['a','c'], data=data) #=> 2
+    ```
+    """
+    if isinstance(path, str):
+        if type(data) is dict:
+            return data.get(path, default)
+        try:
+            return data[path]
+        except (KeyError, IndexError, TypeError):
+            return default
+    cur = data
+    try:
+        for key in path:
+            cur = cur[key]
+        return cur
+    except (KeyError, IndexError, TypeError):
+        return default
+
+
+def _py_groupByHashable(fn, data: list):
     """
     An internal version of pamda.groupBy designed for calling speed
 
@@ -60,7 +117,7 @@ def __groupByHashable__(fn, data: list):
     return output
 
 
-def __groupKeys__(keys: list, data: list):
+def _py_groupKeys(keys: list, data: list):
     """
     An internal version of pamda.groupKeys designed for calling speed
 
@@ -82,7 +139,7 @@ def __groupKeys__(keys: list, data: list):
     return list(output.values())
 
 
-def __mergeDeep__(update_data, data):
+def _py_mergeDeep(update_data, data):
     """
     An internal version of pamda.mergeDeep designed for calling speed
 
@@ -114,54 +171,19 @@ def __mergeDeep__(update_data, data):
     if not isinstance(data, dict) or not isinstance(update_data, dict):
         return update_data
     output = dict(data)
-    keys_original = set(data.keys())
-    keys_update = set(update_data.keys())
-    similar_keys = keys_original.intersection(keys_update)
-    similar_dict = {
-        key: __mergeDeep__(update_data[key], data[key]) for key in similar_keys
-    }
-    new_keys = keys_update.difference(keys_original)
-    new_dict = {key: update_data[key] for key in new_keys}
-    output.update(similar_dict)
-    output.update(new_dict)
+    for key, uval in update_data.items():
+        if (
+            key in output
+            and isinstance(output[key], dict)
+            and isinstance(uval, dict)
+        ):
+            output[key] = _py_mergeDeep(uval, output[key])
+        else:
+            output[key] = uval
     return output
 
 
-def __pathOr__(default, path: list, data: dict):
-    """
-    An internal version of pamda.pathOr designed for calling speed
-
-    Function:
-
-    - Returns the value of a path within a nested dictionary or a default value if that path does not exist
-    - Does not accept str as path like pamda.pathOr
-
-    Requires:
-
-    - `default`:
-        - Type: any
-        - What: The object to return if the path does not exist
-    - `path`:
-        - Type: list of strs
-        - What: The path to pull given the data
-    - `data`:
-        - Type: dict
-        - What: A dictionary to get the path from
-
-    Example:
-
-    ```
-    data={'a':{'b':1}}
-    pamda.path(default=2, path=['a','c'], data=data) #=> 2
-    ```
-    """
-    try:
-        return reduce(lambda x, y: x[y], path, data)
-    except (KeyError, IndexError, TypeError):
-        return default
-
-
-def __pluck__(path: list, data: list):
+def _py_pluck(path: list, data: list):
     """
     An internal version of pamda.pluck designed for calling speed
 
@@ -201,7 +223,7 @@ def __getKeyValues__(keys: list, data: dict):
     return tuple([data[key] for key in keys])
 
 
-def __flatten__(data: list):
+def _py_flatten(data: list):
     """
     An internal version of pamda.flatten designed for calling speed
 
@@ -222,7 +244,7 @@ def __flatten__(data: list):
     return out
 
 
-def __unnest__(data: list):
+def _py_unnest(data: list):
     """
     An internal version of pamda.unnest designed for calling speed
 
@@ -238,3 +260,25 @@ def __unnest__(data: list):
         else:
             append(i)
     return out
+
+
+if HAS_CPP:
+    __getForceDict__ = cpp.getForceDict
+    __assocPath__ = cpp.assocPathSeq
+    __pathOr__ = cpp.pathOr
+    __groupByHashable__ = cpp.groupByHashable
+    __groupKeys__ = cpp.groupKeys
+    __mergeDeep__ = cpp.mergeDeep
+    __pluck__ = cpp.pluck
+    __flatten__ = cpp.flatten
+    __unnest__ = cpp.unnest
+else:
+    __getForceDict__ = _py_getForceDict
+    __assocPath__ = _py_assocPath
+    __pathOr__ = _py_pathOr
+    __groupByHashable__ = _py_groupByHashable
+    __groupKeys__ = _py_groupKeys
+    __mergeDeep__ = _py_mergeDeep
+    __pluck__ = _py_pluck
+    __flatten__ = _py_flatten
+    __unnest__ = _py_unnest

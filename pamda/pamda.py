@@ -12,9 +12,14 @@ from pamda.pamda_fast import (
     __flatten__,
     __unnest__,
 )
-from pamda.pamda_curry import curry_obj
+from pamda.pamda_curry import curry_obj, make_curry
+from pamda._cpp import HAS_CPP, cpp
 from pamda import pamda_wrappers
 from typing import Any
+
+_cpp_assocPathComplex = cpp.assocPathComplex if HAS_CPP else None
+_cpp_groupWith = cpp.groupWith if HAS_CPP else None
+_cpp_pluckIf = cpp.pluckIf if HAS_CPP else None
 
 
 @pamda_wrappers.typed_curry_wrap
@@ -156,9 +161,9 @@ class pamda(pamda_utils):
         ```
         """
         if not isinstance(path, list):
-            path = [path]
-        reduce(__getForceDict__, path[:-1], data).__setitem__(path[-1], value)
-        return data
+            data[path] = value
+            return data
+        return __assocPath__(path, value, data)
 
     def assocPathComplex(
         self, default, default_fn, path: list | int | float | tuple, data: dict
@@ -196,6 +201,8 @@ class pamda(pamda_utils):
             raise Exception(
                 "`assocPathComplex` `default_fn` must be an unary (single input) function."
             )
+        if _cpp_assocPathComplex is not None:
+            return _cpp_assocPathComplex(default, default_fn, path, data)
         if not isinstance(path, list):
             path = [path]
         path_object = reduce(__getForceDict__, path[:-1], data)
@@ -443,9 +450,9 @@ class pamda(pamda_utils):
 
         ```
         """
-        if fn.__dict__.get("__isCurried__"):
+        if getattr(fn, "__isCurried__", False):
             return fn()
-        return curry_obj(fn)
+        return make_curry(fn)
 
     def curryTyped(self, fn):
         """
@@ -477,9 +484,9 @@ class pamda(pamda_utils):
         add(1)(1.5) #=> Raises type exception
         ```
         """
-        if fn.__dict__.get("__isCurried__"):
+        if getattr(fn, "__isCurried__", False):
             return fn().typeEnforce()
-        return curry_obj(fn).typeEnforce()
+        return make_curry(fn, is_type_enforced=True)
 
     def dec(self, a: int | float):
         """
@@ -793,6 +800,8 @@ class pamda(pamda_utils):
         curried_fn = self.curry(fn)
         if curried_fn.__arity__ != 2:
             raise Exception("groupWith `fn` must take exactly two parameters")
+        if _cpp_groupWith is not None:
+            return _cpp_groupWith(fn, data)
         previous = data[0]
         output = []
         sublist = [previous]
@@ -832,9 +841,11 @@ class pamda(pamda_utils):
         ```
         """
         if isinstance(path, str):
-            path = [path]
+            return path in data
+        cur = data
         try:
-            reduce(lambda x, y: x[y], path, data)
+            for key in path:
+                cur = cur[key]
             return True
         except (KeyError, IndexError, TypeError):
             return False
@@ -1137,9 +1148,9 @@ class pamda(pamda_utils):
         nested_output = {}
         for items in __groupKeys__(path_keys, data):
             nested_output = __assocPath__(
-                path=__getKeyValues__(path_keys, items[0]),
-                value=[i.get(value_key) for i in items],
-                data=nested_output,
+                __getKeyValues__(path_keys, items[0]),
+                [i.get(value_key) for i in items],
+                nested_output,
             )
         return nested_output
 
@@ -1185,9 +1196,9 @@ class pamda(pamda_utils):
         nested_output = {}
         for items in __groupKeys__(path_keys, data):
             nested_output = __assocPath__(
-                path=__getKeyValues__(path_keys, items[0]),
-                value=items,
-                data=nested_output,
+                __getKeyValues__(path_keys, items[0]),
+                items,
+                nested_output,
             )
         return nested_output
 
@@ -1214,8 +1225,6 @@ class pamda(pamda_utils):
         pamda.path(path=['a','b'], data=data) #=> 1
         ```
         """
-        if isinstance(path, str):
-            path = [path]
         return __pathOr__(None, path, data)
 
     def pathOr(self, default, path: list | str, data: dict):
@@ -1244,12 +1253,7 @@ class pamda(pamda_utils):
         pamda.path(default=2, path=['a','c'], data=data) #=> 2
         ```
         """
-        if isinstance(path, str):
-            path = [path]
-        try:
-            return reduce(lambda x, y: x[y], path, data)
-        except (KeyError, IndexError, TypeError):
-            return default
+        return __pathOr__(default, path, data)
 
     def pipe(self, fns: list, args: tuple, kwargs: dict):
         """
@@ -1339,9 +1343,10 @@ class pamda(pamda_utils):
                 key: [record[key] for record in data] for key in data[0].keys()
             }
         else:
+            items = list(data.items())
             return [
-                {key: data[key][i] for key in data.keys()}
-                for i in range(len(data[list(data.keys())[0]]))
+                {key: col[i] for key, col in items}
+                for i in range(len(items[0][1]))
             ]
 
     def pluck(self, path: list | str, data: list):
@@ -1409,14 +1414,14 @@ class pamda(pamda_utils):
             raise Exception(
                 "`pluckIf` `fn` must have an arity of 1 (take one input)"
             )
+        if _cpp_pluckIf is not None:
+            return _cpp_pluckIf(fn, path, data)
         if isinstance(path, str):
             path = [path]
         if len(path) == 1:
             key = path[0]
             return [i.get(key) for i in data if fn(i)]
-        return [
-            __pathOr__(default=None, path=path, data=i) for i in data if fn(i)
-        ]
+        return [__pathOr__(None, path, i) for i in data if fn(i)]
 
     def project(self, keys: list[str], data: list[dict]):
         """
