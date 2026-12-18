@@ -43,6 +43,16 @@ else()
     target_compile_options(cpp PRIVATE -O3)
 endif()
 
+if(APPLE)
+    # nanobind's darwin-ld-cpython.sym omits these fast CPython API symbols;
+    # mark them as dynamically resolved from the host Python interpreter.
+    target_link_options(cpp PRIVATE
+        "-Wl,-U,_PyObject_CallOneArg"
+        "-Wl,-U,__PyDict_GetItem_KnownHash"
+        "-Wl,-U,__PyDict_NewPresized"
+    )
+endif()
+
 install(TARGETS cpp DESTINATION pamda)
 
 # -----------------------------
